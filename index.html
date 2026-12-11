@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Fisio Express · Ficha del caso</title>
+<!-- Pantalla «📋 Ver ficha» de Fisio Express. No contiene datos: al abrirse desde Telegram pide la ficha a
+     Supabase (UE) con la firma de Telegram del usuario, y Supabase solo responde a Luis y a Javi. -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --azul:#1F4E79; --fondo:#f4f6f9; --tarjeta:#fff; --texto:#1c2430; --suave:#667085; --borde:#e3e7ee; }
+  @media (prefers-color-scheme: dark) { :root { --fondo:#12161c; --tarjeta:#1b2129; --texto:#e8ecf2; --suave:#9aa4b2; --borde:#2a323d; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background:var(--fondo); color:var(--texto); }
+  header { background:var(--azul); color:#fff; padding:14px 16px; }
+  header h1 { margin:0; font-size:18px; }
+  header p { margin:2px 0 0; opacity:.85; font-size:13px; }
+  main { padding:12px; max-width:640px; margin:0 auto; }
+  .tarjeta { background:var(--tarjeta); border:1px solid var(--borde); border-radius:12px; padding:12px 14px; margin-bottom:12px; }
+  .tarjeta h2 { margin:0 0 8px; font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--suave); }
+  .grande { font-size:20px; font-weight:600; }
+  .botones { display:flex; gap:8px; margin-top:10px; }
+  .botones a { flex:1; text-align:center; padding:10px; border-radius:10px; text-decoration:none; font-weight:600; color:#fff; }
+  .llamar { background:#2e7d32; } .wa { background:#25d366; }
+  .etiqueta { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; margin-right:6px; background:var(--borde); }
+  pre { white-space:pre-wrap; margin:0; font:inherit; }
+  .aviso { border-top:1px solid var(--borde); padding:8px 0; }
+  .aviso:first-of-type { border-top:0; padding-top:0; }
+  .hora { color:var(--suave); font-size:12px; }
+  .chat { display:flex; flex-direction:column; gap:6px; }
+  .burbuja { max-width:85%; padding:7px 10px; border-radius:12px; white-space:pre-wrap; }
+  .paciente { align-self:flex-start; background:var(--borde); }
+  .bot { align-self:flex-end; background:#dcf3e3; color:#123; }
+  .error { color:#b42318; }
+  details summary { cursor:pointer; color:var(--suave); }
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Ficha del caso</h1><p id="sub">Cargando…</p></header>
+<main id="contenido"></main>
+<script>
+(() => {
+  const API = "https://pkiuyybvifdyerekcqes.supabase.co/functions/v1/panel";
+  const tg = window.Telegram && window.Telegram.WebApp;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+  const hora = (iso) => { try { return new Date(iso).toLocaleString("es-ES", { day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit", timeZone:"Europe/Madrid" }); } catch { return ""; } };
+  const COLOR = { VERDE:"🟢 Verde", AMARILLO:"🟡 Amarillo", ROJO:"🔴 Rojo", ROJO_112:"🚨 Rojo (112)", ROJO_NOCHE:"🔴 Rojo (noche)" };
+  const error = (t) => { $("sub").textContent = ""; $("contenido").innerHTML = `<div class="tarjeta error">${esc(t)}</div>`; };
+
+  if (tg) { tg.ready(); tg.expand(); }
+  const caso = new URLSearchParams(location.search).get("caso");
+  if (!tg || !tg.initData) return error("Esta ficha solo se abre desde el botón «📋 Ver ficha» de Telegram.");
+  if (!caso) return error("Falta el caso.");
+
+  fetch(API, { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify({ initData: tg.initData, caso }) })
+    .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+    .then(({ ok, j }) => {
+      if (!ok) return error(j.error || "No se ha podido cargar la ficha.");
+      const tel = String(j.telefono || "").replace(/\D/g, "");
+      $("titulo").textContent = `Caso ${j.codigo}`;
+      $("sub").textContent = `${COLOR[j.color] || "Sin color"} · ${j.estado}${j.pagado ? " · 💶 Pagado" : ""}${j.domicilio ? " · 🏠 Domicilio" : ""}`;
+      let h = `<div class="tarjeta"><h2>Paciente</h2>
+        <div class="grande">${esc(j.nombre || "Sin nombre")}</div>
+        <div>+${esc(tel)}</div>
+        <div class="botones"><a class="llamar" href="tel:+${esc(tel)}">📞 Llamar</a><a class="wa" href="https://wa.me/${esc(tel)}">💬 WhatsApp</a></div></div>`;
+      h += `<div class="tarjeta"><h2>Ficha</h2><pre>${esc(j.resumen)}</pre></div>`;
+      if (j.cita || j.clinica) h += `<div class="tarjeta"><h2>Cita</h2>${j.cita ? `<div>📍 ${esc(j.cita)}</div>` : ""}${j.clinica ? `<div>🏥 ${esc(j.clinica)}</div>` : ""}</div>`;
+      if (j.avisos && j.avisos.length) h += `<div class="tarjeta"><h2>Avisos completos</h2>${j.avisos.map((a) => `<div class="aviso"><div class="hora">${hora(a.creado)}</div><pre>${esc(a.texto)}</pre></div>`).join("")}</div>`;
+      if (j.mensajes && j.mensajes.length) h += `<div class="tarjeta"><details><summary>Conversación con el paciente (${j.mensajes.length} mensajes)</summary><div class="chat" style="margin-top:10px">${j.mensajes.map((m) => `<div class="burbuja ${m.de}"><div class="hora">${hora(m.creado)}</div>${esc(m.texto)}</div>`).join("")}</div></details></div>`;
+      $("contenido").innerHTML = h;
+    })
+    .catch(() => error("Sin conexión. Vuelve a intentarlo."));
+})();
+</script>
+</body>
+</html>
